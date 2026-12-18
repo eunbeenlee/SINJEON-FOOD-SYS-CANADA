@@ -2,12 +2,12 @@
 
 <html lang="ko">
 <head>
-<meta charset="utf-8"/><script id="portal-configuration">/* 기존 서버와의 호환 전송. 확인 응답 모듈 설치 후 transport를 verified로 바꾸세요. */
+<meta charset="utf-8"/><script id="portal-configuration">/* Only confirmed receipts from the configured web app unlock the contract. */
 window.SINJEON_PORTAL_CONFIG = Object.freeze({
-  version: '2.0.0',
+  version: '2.1.0',
   endpoint: 'https://script.google.com/macros/s/AKfycbxjqosY23kJFdwCAwZA36-zVOt_xL6xw9gfXtNEgyWXTMDcHz9VPm0H07ZR3u8jDhOowg/exec',
-  transport: 'legacy',
-  requestTimeoutMs: 45000,
+  transport: 'verified',
+  requestTimeoutMs: 100000,
   maxPdfBytes: 10 * 1024 * 1024
 });</script>
 <meta content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" name="viewport"/>
@@ -1607,8 +1607,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
 (function () {
     'use strict';
     const config = window.SINJEON_PORTAL_CONFIG;
-    const KEY = 'sinjeon_contract_portal_v2';
-    const DRAFT_KEY = 'sinjeon_contract_draft_v2';
+    // A new application must never inherit another applicant's signed documents.
+    const profile=(()=>{ try { return JSON.parse(sessionStorage.getItem('sinjeon_intake_21')) || {}; } catch (_) { return {}; } })();
+    const flow=(()=>{try{return profile.applicationId || localStorage.getItem('sj_applicationId') || '';}catch(_){return profile.applicationId||'';}})();
+    const applicationId=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(flow)?flow:'';
+    const scope=applicationId ? ':'+applicationId : '';
+    const KEY = 'sinjeon_contract_portal_v2'+scope;
+    const DRAFT_KEY = 'sinjeon_contract_draft_v2'+scope;
     const LOCK_KEY = 'sinjeon_contract_submit_lease_v2';
     const WAIT_MS = 14 * 24 * 60 * 60 * 1000;
     const FDD_IDS = ['fdd_province','fdd_date','fdd_corp','fdd_name','fdd_title'];
@@ -1654,7 +1659,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         }
     }
     function dateAt(timestamp = Date.now(), province) {
-        const timezone=ZONES[province] || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        const timezone=(Object.prototype.hasOwnProperty.call(ZONES,province) && ZONES[province]) || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
         const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(timestamp));
         const part=t=>parts.find(p=>p.type===t).value;
         return part('year')+'-'+part('month')+'-'+part('day');
@@ -1681,12 +1686,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
                     const record=saved.documents[kind];
                     if(!record)continue;
                     if(!['legacy','pending','confirmed'].includes(record.status) || !record.fields || typeof record.fields!=='object') throw new Error('Invalid document record');
-                    if(record.status==='confirmed' && (!record.receiptId || !(finiteTime(record.receivedAt)>0) || (kind==='fdd' && (!(finiteTime(record.unlockAt)>0) || !record.fddToken)))) {
+                    if(record.status==='confirmed' && ((kind==='fdd' && !validFDD(record)) || !record.receiptId || !(finiteTime(record.receivedAt)>0) || (kind==='fdd' && (!(finiteTime(record.unlockAt)>0) || !record.fddToken)))) {
                         record.status='pending';record.lastError='저장된 수령 정보가 올바르지 않습니다. 본사 접수 여부를 확인해 주세요.';
                     }
                 }
                 return withDraft(saved);
             } catch (_) { showToast('저장된 작성 기록을 읽지 못했습니다. 입력 내용과 기존 PDF를 확인해 주세요.','warning'); }
+        }
+        if (applicationId) {
+            fresh.draft.fdd={fdd_name:profile.name||readStorage('sj_name')||''};
+            fresh.draft.contract={c_location:profile.target_city||readStorage('sj_target_city')||''};
+            return withDraft(fresh);
         }
         fresh.draft.fdd={fdd_corp:readStorage('sj_corp')||'', fdd_name:readStorage('sj_name')||'', fdd_title:readStorage('sj_title')||'', fdd_province:readStorage('sj_province')||''};
         fresh.draft.contract={c_location:readStorage('sj_target_city')||''};
@@ -1707,7 +1717,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         byId(kind==='fdd'?'fdd-doc-content':'contract-doc-content').querySelectorAll('input[id],select[id],textarea[id]').forEach(el=>{fields[el.id]=el.value.trim();});
         return fields;
     }
-    function applyFields(fields) { Object.entries(fields||{}).forEach(([id,value])=>{const el=byId(id);if(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) el.value=String(value??'');}); }
+    function applyFields(fields) { Object.entries(fields||{}).forEach(([id,value])=>{const el=byId(id);if(el && el.closest('#fdd-doc-content,#contract-doc-content') && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) el.value=String(value??'');}); }
     function fillDerived() {
         const fdd=state.documents.fdd;
         const source=fdd && fdd.status!=='legacy' ? fdd.fields : capture('fdd');
@@ -1798,9 +1808,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         render();
     }
     function validFDD(record) {
-        if(!record || record.status!=='confirmed' || !record.receiptId || !record.fddToken || !record.fields) return false;
+        if(!record || record.status!=='confirmed' || !record.requestId || record.receiptId!=='FDD-'+record.requestId || !/^[A-Za-z0-9_-]{43}$/.test(record.fddToken||'') || !record.fields) return false;
         const received=finiteTime(record.receivedAt), unlock=finiteTime(record.unlockAt);
-        return received>0 && received<=Date.now()+60000 && unlock===received+WAIT_MS && /^[a-f0-9]{64}$/i.test(record.pdfSha256||'') && !!ZONES[record.fields.fdd_province] && !!record.fields.fdd_corp;
+        return received>0 && received<=Date.now()+60000 && unlock===received+WAIT_MS && /^[a-f0-9]{64}$/i.test(record.pdfSha256||'') && Object.prototype.hasOwnProperty.call(ZONES,record.fields.fdd_province) && !!record.fields.fdd_corp && record.franchisee===record.fields.fdd_corp && record.province===record.fields.fdd_province;
     }
     function contractReady() { return config.transport==='verified' && validFDD(state.documents.fdd) && Date.now()>=finiteTime(state.documents.fdd.unlockAt); }
     function lockDocument(kind, locked) {
@@ -1909,6 +1919,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     }
     function payloadFor(kind, record, artifact) {
         const data={apiVersion:'2',action:kind==='fdd'?'FDD_SIGNED':'CONTRACT_SIGNED',requestId:record.requestId,documentType:kind==='fdd'?'FDD':'CONTRACT',timestamp:record.signedAt,signedAt:record.signedAt,franchisee:record.franchisee,province:record.province,pdfData:artifact.dataUri,pdfSha256:record.pdfSha256,snapshot:{fields:record.fields},ip:'Not collected'};
+        if(applicationId)data.applicationId=applicationId;
         if(kind==='contract'){data.fddReceiptId=record.fddReceiptId;data.fddToken=state.documents.fdd.fddToken;}
         return data;
     }
@@ -1916,7 +1927,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         const controller=new AbortController();activeController=controller;
         const timeout=setTimeout(()=>controller.abort(),config.requestTimeoutMs);
         try {
-            const response=await fetch(config.endpoint,{method:'POST',mode:config.transport==='verified'?'cors':'no-cors',credentials:'omit',redirect:'follow',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(data),signal:controller.signal});
+            const response=await fetch(config.endpoint,{method:'POST',mode:'cors',credentials:'omit',redirect:'follow',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(data),signal:controller.signal});
             if(config.transport!=='verified' || response.type==='opaque') return null;
             if(!response.ok) throw new Error('서버에서 접수를 확인하지 못했습니다 (HTTP '+response.status+').');
             const ack=await response.json();
@@ -1934,20 +1945,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         } finally {clearTimeout(timeout);activeController=null;}
     }
     function validateAcknowledgement(kind, record, ack) {
+        const type=kind==='fdd'?'FDD':'CONTRACT';
+        if(ack.documentType!==type || ack.receiptId!==type+'-'+record.requestId || ack.province!==record.province ||
+           ack.franchisee!==record.franchisee || (kind==='contract' && ack.fddReceiptId!==record.fddReceiptId))
+            throw new Error('문서 종류, 법인 또는 수령증 정보가 일치하지 않습니다. 요청번호로 접수 상태를 확인해 주세요.');
         if(ack.requestId!==record.requestId || ack.pdfSha256!==record.pdfSha256 || typeof ack.receiptId!=='string' || !ack.receiptId || !(finiteTime(ack.receivedAt)>0)) throw new Error('접수 응답의 문서 번호 또는 파일 해시가 일치하지 않습니다. 본사에 요청번호로 확인해 주세요.');
         if(finiteTime(ack.receivedAt)>Date.now()+60000) throw new Error('서버와 기기의 시간이 맞지 않습니다. 기기 시간을 확인한 뒤 접수 상태를 다시 확인해 주세요.');
-        if(kind==='fdd' && (finiteTime(ack.unlockAt)!==finiteTime(ack.receivedAt)+WAIT_MS || typeof ack.fddToken!=='string' || ack.fddToken.length<20)) throw new Error('정보공개서 수령 확인 정보가 충분하지 않습니다. 본사에 요청번호로 확인해 주세요.');
+        if(kind==='fdd' && (finiteTime(ack.unlockAt)!==finiteTime(ack.receivedAt)+WAIT_MS || typeof ack.fddToken!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(ack.fddToken))) throw new Error('정보공개서 수령 확인 정보가 충분하지 않습니다. 본사에 요청번호로 확인해 주세요.');
     }
     async function sendRecord(kind) {
         const record=state.documents[kind];
-        if(!record || record.status!=='pending') return;
+        if(!record || record.status!=='pending' || record.notAccepted===true) return;
         if(kind==='contract' && !contractReady()) throw new Error('정보공개서 수령 확인과 대기 기간을 다시 확인해 주세요.');
         const artifact=await getPDF(record.requestId);
-        if(artifact.digest!==record.pdfSha256) throw new Error('보관된 PDF와 제출 기록이 일치하지 않습니다. 본사에 요청번호로 확인해 주세요.');
+        const bytesHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await artifact.blob.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
+        if(artifact.digest!==record.pdfSha256 || bytesHash!==record.pdfSha256) throw new Error('보관된 PDF와 제출 기록이 일치하지 않습니다. 본사에 요청번호로 확인해 주세요.');
         byId('global-loading-overlay').querySelector('.loading-text').textContent='문서를 전송하고 수령 여부를 확인하고 있습니다.';
         byId('global-loading-overlay').querySelector('.loading-subtext').textContent='네트워크가 끊겨도 같은 요청번호로 다시 확인할 수 있습니다.';
         byId('pdf-progress').value=90;
-        record.attemptedAt=new Date().toISOString();record.lastError='';persist(true);
+        record.transport=config.transport;record.attemptedAt=new Date().toISOString();record.lastError='';persist(true);
         try {
             const ack=await post(payloadFor(kind,record,artifact));
             if(!ack) {
@@ -1960,7 +1976,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
             persist(true);
             if(kind==='fdd') {
                 // Compatibility keys are mirrors only; they never authorize a contract.
-                try {localStorage.setItem('sinjeon_fdd_timestamp',String(finiteTime(record.receivedAt)));for(const [key,id] of [['sj_corp','fdd_corp'],['sj_name','fdd_name'],['sj_title','fdd_title'],['sj_province','fdd_province']])localStorage.setItem(key,record.fields[id]);}catch(_){}
+                if(!applicationId)try {localStorage.setItem('sinjeon_fdd_timestamp',String(finiteTime(record.receivedAt)));for(const [key,id] of [['sj_corp','fdd_corp'],['sj_name','fdd_name'],['sj_title','fdd_title'],['sj_province','fdd_province']])localStorage.setItem(key,record.fields[id]);}catch(_){}
                 showToast('정보공개서 수령이 확인되었습니다. 표시된 일시부터 본계약에 서명할 수 있습니다.');
             } else openSuccess(record);
         } catch(error) {
@@ -1978,11 +1994,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         let message=(kind==='fdd'?'정보공개서 수령증':'가맹계약서')+'에 '+name+' 이름으로 서명하고 제출하시겠습니까?\n생성된 PDF와 입력 내용이 본사 계약 시스템으로 전송됩니다.';
         if(kind==='contract' && state.documents.fdd.fields.fdd_name.toLocaleLowerCase()!==name.toLocaleLowerCase()) message+='\n\n정보공개서 수령인과 최종 서명자 이름이 다릅니다. 대표자의 서명 권한과 이름을 확인해 주세요.';
         if(!window.confirm(message)) return;
+        if(state.documents[kind] && state.documents[kind].status!=='legacy')return;
         saveDrafts();setBusy(true,'서명할 PDF를 준비하고 있습니다.');
         try {
             await withSubmissionLock(async()=>{
                 const latest=readStorage(KEY);
-                if(latest){const saved=JSON.parse(latest);const other=saved.documents?.[kind];if(other && other.status!=='legacy'){state=saved;throw new Error('이 문서에 제출 기록이 있습니다. 수령 상태 또는 재전송 버튼을 확인해 주세요.');}}
+                if(kind==='contract' && !latest)throw new Error('이 기기에서 수령 기록을 확인할 수 없습니다.');
+                if(latest){const saved=JSON.parse(latest);const other=saved.documents?.[kind];if(kind==='contract' && (!validFDD(saved.documents?.fdd) || saved.documents.fdd.receiptId!==state.documents.fdd?.receiptId))throw new Error('다른 탭에서 수령 기록이 변경되었습니다. 새로고침하여 다시 확인해 주세요.');
+                if(other && other.status!=='legacy'){state=saved;throw new Error('이 문서에 제출 기록이 있습니다. 수령 상태 또는 재전송 버튼을 확인해 주세요.');}}
                 persist(true);
                 const requestId=uuid(), signedAt=new Date().toISOString();
                 const artifact=await createPDF(kind,false,requestId,signedAt);
@@ -1998,9 +2017,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     }
     async function retry(kind) {
         if(busy)return;
-        if(!state.documents[kind] || state.documents[kind].status!=='pending')return;
+        if(!state.documents[kind] || state.documents[kind].status!=='pending' || state.documents[kind].notAccepted)return;
         if(navigator.onLine===false){showToast('인터넷 연결을 확인해 주세요.','error');return;}
-        if(config.transport==='legacy' && !window.confirm('이전 전송이 본사에 도착했을 수 있습니다. 다시 전송하기 전에 본사 접수 여부를 확인해 주세요.\n같은 PDF와 요청번호로 재전송하시겠습니까?'))return;
+        if((config.transport==='legacy' || (state.documents[kind].attemptedAt && !state.documents[kind].transport)) && !window.confirm('이전 전송이 본사에 도착했을 수 있습니다. 다시 전송하기 전에 본사 접수 여부를 확인해 주세요.\n같은 PDF와 요청번호로 재전송하시겠습니까?'))return;
         setBusy(true,'보관된 PDF와 접수 상태를 확인하고 있습니다.');
         try {await withSubmissionLock(async()=>{state=readState();restore();await sendRecord(kind);});}catch(error){showToast(error.message,'error');}finally{setBusy(false);restore();}
     }
@@ -2033,9 +2052,23 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         try {
             const requestId=uuid();
             const ack=await post({apiVersion:'2',action:'CONTRACT_STATUS',requestId,receiptId:r.receiptId,fddReceiptId:fdd.receiptId,fddToken:fdd.fddToken});
-            if(!ack || ack.requestId!==requestId || ack.receiptId!==r.receiptId || ack.pdfSha256!==r.pdfSha256)throw new Error('서버의 문서 기록을 확인하지 못했습니다.');
+            if(!ack || ack.requestId!==requestId || ack.originalRequestId!==r.requestId || ack.receiptId!==r.receiptId || ack.pdfSha256!==r.pdfSha256 ||
+               ack.receivedAt!==r.receivedAt || ack.unlockAt!==fdd.unlockAt || ack.franchisee!==r.franchisee || ack.province!==r.province ||
+               ack.documentType!==(kind==='fdd'?'FDD':'CONTRACT') || (kind==='contract' && ack.fddReceiptId!==fdd.receiptId))throw new Error('서버의 문서 기록을 확인하지 못했습니다.');
             showToast('서버 수령 기록과 보관된 PDF가 일치합니다.');
         }catch(error){showToast(error.message,'error');}finally{setBusy(false);}
+    }
+    async function checkConnection() {
+        const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),30000);
+        try {
+            const requestId=uuid();
+            const response=await fetch(config.endpoint,{method:'POST',mode:'cors',credentials:'omit',redirect:'follow',cache:'no-store',
+                headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'PORTAL_HEALTH',requestId}),signal:controller.signal});
+            const r=await response.json();
+            if(!response.ok || r.ok!==true || r.requestId!==requestId || r.apiVersion!=='2' || r.service!=='sinjeon-franchise' || r.status!=='ready')throw new Error();
+            showToast('가맹 접수 서버와 저장소 연결을 확인했습니다. 신청서와 문서는 전송하지 않았습니다.');
+        } catch(_) {showToast('가맹 접수 서버 연결을 확인할 수 없습니다.','error');}
+        finally {clearTimeout(timeout);}
     }
     function openSuccess(record) {
         previousFocus=document.activeElement;
@@ -2054,20 +2087,22 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
             byId('edit-'+kind).addEventListener('click',()=>editUnaccepted(kind));
             byId(kind==='fdd'?'btn-submit-fdd':'btn-submit-contract').addEventListener('click',()=>submit(kind));
             const root=byId(kind==='fdd'?'fdd-doc-content':'contract-doc-content');
-            root.addEventListener('input',()=>{fillDerived();clearTimeout(draftTimer);draftTimer=setTimeout(saveDrafts,250);});
+            root.addEventListener('input',()=>{byId('consent-'+kind).checked=false;fillDerived();clearTimeout(draftTimer);draftTimer=setTimeout(saveDrafts,250);});
             root.addEventListener('change',()=>{if(kind==='fdd' && (!state.documents.fdd || state.documents.fdd.status==='legacy'))byId('fdd_date').value=dateAt(Date.now(),byId('fdd_province').value);fillDerived();saveDrafts();});
         }
         byId('close-success').addEventListener('click',closeSuccess);
         byId('success-modal').addEventListener('keydown',e=>{if(e.key==='Escape')closeSuccess();if(e.key==='Tab'){e.preventDefault();byId('close-success').focus();}});
         window.addEventListener('storage',event=>{if(event.key===KEY && !busy){state=readState();restore();}});
         window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}else saveDrafts();});
-        window.addEventListener('pagehide',()=>{for(const url of objectURLs)URL.revokeObjectURL(url);});
+        window.addEventListener('pagehide',()=>{if(!busy && draftTimer)saveDrafts();for(const url of objectURLs)URL.revokeObjectURL(url);});
         window.addEventListener('offline',()=>showToast('인터넷 연결이 끊겼습니다. 입력 내용은 유지됩니다. 다시 연결한 뒤 제출해 주세요.','warning'));
         clearInterval(timer);timer=setInterval(updateTimer,1000);
         if(!storageOK)showToast('기기 저장을 사용할 수 없습니다. 이 창을 닫기 전에 검토용 PDF를 보관해 주세요.','warning');
+        // Read-only connection check. No applicant fields, documents or signatures are sent.
+        if(location.hash==='#connection') checkConnection();
         // Public methods preserve integration with callers of the previous page.
         window.signAndSubmitFDD=()=>submit('fdd');window.signAndSubmitContract=()=>submit('contract');
-        window.SinjeonPortal=Object.freeze({version:'2.0.0',preview,download,retry,verify,termEnd,validDate});
+        window.SinjeonPortal=Object.freeze({version:'2.1.0',preview,download,retry,verify,termEnd,validDate});
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});else initialize();
 })();

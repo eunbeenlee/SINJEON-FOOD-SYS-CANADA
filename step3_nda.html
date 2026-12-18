@@ -144,6 +144,20 @@
             .step-text { display: none; }
             .upload-zone { padding: 30px 15px; min-height: 150px;}
         }
+
+        /* Keep the existing form usable on narrow and landscape screens. */
+        .sig-field,.opt-text,.radio-label,.sig-grid > *, .input-wrapper { min-width: 0; }
+        .sig-field input, .sig-field select, .sig-field textarea { min-width: 0; max-width: 100%; }
+        .modal-content { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+        .panel-title,.opt-desc,.opt-title,.upload-title,.btn-primary,.btn-modal-next { overflow-wrap: anywhere; }
+        #file-name-text { word-break: break-word; }
+        .btn-primary:disabled { cursor: not-allowed; }
+        @media(max-width:480px) {
+            .modal-content { padding: 24px 16px; }
+            .panel-header>div:last-child,.upload-zone,.consent-box { min-width: 0; }
+            .radio-label, .consent-box { padding: 14px; }
+            .portal-header .security-badge { flex-shrink: 0; white-space: nowrap; }
+        }
     </style>
 </head>
 <body>
@@ -151,9 +165,9 @@
     <!-- Header (돌아가기 버튼) -->
     <header class="portal-header">
         <div style="display: flex; align-items: center; gap: 15px;">
-            <a href="step2_apply.html" class="btn-back"><i class="fas fa-arrow-left"></i> <span>이전으로 (Back)</span></a>
+            <a href="step2_apply.html" class="btn-back" aria-label="이전으로 / Back"><i class="fas fa-arrow-left"></i> <span>이전으로 (Back)</span></a>
             <div class="logo-group">
-                <img src="sinjeon_logo_canada.png" alt="Sinjeon Logo" onerror="this.src='https://via.placeholder.com/30'">
+                <img src="sinjeon_logo_canada.png" alt="Sinjeon Logo" onerror="this.onerror=null;this.hidden=true">
                 <span>SINJEON CANADA</span>
             </div>
         </div>
@@ -198,8 +212,8 @@
                 <span style="font-size: 0.85rem; color: var(--sj-green); font-weight: 600;"><i class="fas fa-shield-alt"></i> 업로드된 서류는 구글 클라우드 보안 서버에 256-bit 암호화되어 안전하게 전송됩니다.</span>
             </p>
 
-            <div class="upload-zone" id="upload-zone" onclick="document.getElementById('pof_file').click()">
-                <input type="file" id="pof_file" style="display: none;" accept=".pdf, image/png, image/jpeg, image/jpg">
+            <div class="upload-zone" id="upload-zone" role="button" tabindex="0" aria-label="은행 잔고증명서 첨부 / Attach proof of funds">
+                <input type="file" id="pof_file" style="display: none;" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
                 
                 <div id="upload-default">
                     <div class="upload-icon"><i class="fas fa-cloud-upload-alt"></i></div>
@@ -293,7 +307,7 @@
             </div> <!-- End of Document Wrapper -->
 
             <!-- 제출 버튼 -->
-            <button class="btn-primary" id="btn-submit-step3" onclick="submitStep3()">
+            <button class="btn-primary" id="btn-submit-step3" type="button">
                 <i class="fas fa-paper-plane"></i> 서류 업로드 및 NDA 서명 완료 (Proceed to Step 4)
             </button>
         </div>
@@ -304,35 +318,12 @@
         <div class="modal-content">
             <div class="success-icon"><i class="fas fa-check" aria-hidden="true"></i></div>
             <h3>NDA Secured!</h3>
-            <p>잔고증명서 파일 및 NDA 서명이 구글 클라우드에 성공적으로 암호화되어 전송되었습니다.<br><br>마지막 단계인 본계약 체결(Step 4) 페이지로 이동합니다.<br><span class="en-desc" style="display:block; margin-top:10px;">Your documents have been securely processed. Proceeding to the Final Contract.</span></p>
+            <p>잔고증명서 파일 및 NDA 서명이 정상적으로 접수되었습니다.<br><br>마지막 단계인 본계약 체결(Step 4) 페이지로 이동합니다.<br><span class="en-desc" style="display:block; margin-top:10px;">Your documents have been securely processed. Proceeding to the Final Contract.</span></p>
             <a href="step4_contract.html" class="btn-modal-next">Proceed to Step 4 (본계약 체결) <i class="fas fa-arrow-right"></i></a>
         </div>
     </div>
 
     <script>
-        // ★ 통합 백엔드 URL 완벽 연동
-        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjqosY23kJFdwCAwZA36-zVOt_xL6xw9gfXtNEgyWXTMDcHz9VPm0H07ZR3u8jDhOowg/exec";
-
-        // ==========================================
-        // ★ Auto-fill 로직 (Step 1, 2에서 입력한 정보 자동 완성)
-        // [개선4] 로컬 스토리지 에러 페일세이프 적용
-        // ==========================================
-        document.addEventListener('DOMContentLoaded', () => {
-            try {
-                const savedName = localStorage.getItem('sj_name');
-                const savedEmail = localStorage.getItem('sj_email');
-                
-                if(savedName) document.getElementById('applicant_name').value = savedName;
-                if(savedEmail) document.getElementById('applicant_email').value = savedEmail;
-            } catch (e) {
-                console.warn("로컬 스토리지가 비활성화되어 자동완성을 건너뜁니다.", e);
-            }
-        });
-
-        // ==========================================
-        // ★ 3중 보안 로직 (Anti-Theft)
-        // [개선11] 키보드 이벤트 보강
-        // ==========================================
         document.addEventListener('contextmenu', e => { e.preventDefault(); alert("보안 정책상 우클릭이 차단되어 있습니다."); });
         document.addEventListener('selectstart', e => { if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
         document.addEventListener('keydown', function(e) {
@@ -343,142 +334,7 @@
                 if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') e.preventDefault();
             }
         });
-
-        // ==========================================
-        // File Upload UI Interaction & Validation
-        // ==========================================
-        const fileInput = document.getElementById('pof_file');
-        const uploadZone = document.getElementById('upload-zone');
-        const uiDefault = document.getElementById('upload-default');
-        const uiSuccess = document.getElementById('upload-success');
-        const fileNameText = document.getElementById('file-name-text');
-        
-        let selectedFile = null;
-
-        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-            uploadZone.addEventListener(eventName, preventDefaults, false);
-        });
-
-        function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
-
-        ['dragenter', 'dragover'].forEach(eventName => {
-            uploadZone.addEventListener(eventName, () => uploadZone.classList.add('dragover'), false);
-        });
-
-        ['dragleave', 'drop'].forEach(eventName => {
-            uploadZone.addEventListener(eventName, () => uploadZone.classList.remove('dragover'), false);
-        });
-
-        uploadZone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files), false);
-        fileInput.addEventListener('change', function() { handleFiles(this.files); });
-
-        function handleFiles(files) {
-            if (files && files.length > 0) {
-                const file = files[0];
-                
-                // [개선3 & 9] 악성 스크립트 차단을 위한 MIME 타입 검증 및 초기화
-                const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
-                if (!allowedTypes.includes(file.type)) {
-                    alert("보안을 위해 PDF, PNG, JPG 확장자만 업로드 가능합니다. (Only PDF, PNG, JPG allowed)");
-                    fileInput.value = ""; selectedFile = null; return;
-                }
-                
-                // 10MB 사이즈 제한
-                if(file.size > 10 * 1024 * 1024) {
-                    alert("파일 크기는 10MB를 초과할 수 없습니다. (File size cannot exceed 10MB)");
-                    fileInput.value = ""; selectedFile = null; return;
-                }
-                
-                selectedFile = file;
-                
-                // UI 성공 상태로 전환
-                uiDefault.style.display = 'none';
-                uiSuccess.style.display = 'block';
-                uploadZone.classList.add('success');
-                fileNameText.textContent = selectedFile.name;
-            }
-        }
-
-        // ==========================================
-        // Base64 인코더
-        // [개선5] 파일 변환 Failsafe 적용
-        // ==========================================
-        function getBase64(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.readAsDataURL(file);
-                reader.onload = () => resolve(reader.result.split(',')[1]); 
-                reader.onerror = error => reject(new Error("파일 변환 중 오류가 발생했습니다."));
-            });
-        }
-
-        // ==========================================
-        // 서버 전송 로직 (Submit)
-        // ==========================================
-        async function submitStep3() {
-            // [개선7] 공백 제출 방지
-            const name = document.getElementById('applicant_name').value.trim();
-            const email = document.getElementById('applicant_email').value.trim();
-            const sign = document.getElementById('applicant_sign').value.trim();
-
-            if (!selectedFile) {
-                alert("은행 잔고증명서(Proof of Funds) 파일을 상단 영역에 업로드해 주세요.");
-                uploadZone.scrollIntoView({behavior: 'smooth', block: 'center'});
-                return;
-            }
-            if (!name || !email || !sign) {
-                alert("NDA 폼의 이름, 이메일, 그리고 전자 서명란을 모두 채워주세요.");
-                return;
-            }
-
-            const btn = document.getElementById('btn-submit-step3');
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 서류 암호화 및 구글 드라이브 전송 중...';
-            // [개선8] 중복 클릭 방지
-            btn.disabled = true;
-
-            try {
-                const base64Data = await getBase64(selectedFile);
-
-                const payload = {
-                    action: "STEP3_SUBMIT",
-                    timestamp: new Date().toISOString(),
-                    franchisee: name,
-                    email: email,
-                    ndaSignature: sign,
-                    fileName: selectedFile.name,
-                    mimeType: selectedFile.type,
-                    fileBase64: base64Data
-                };
-
-                // [개선2] 구글 서버 발송 (CORS 404 차단 패치: mode: 'no-cors' 적용)
-                await fetch(GOOGLE_APPS_SCRIPT_URL, {
-                    method: "POST",
-                    mode: "no-cors",
-                    headers: { "Content-Type": "text/plain;charset=utf-8" },
-                    body: JSON.stringify(payload)
-                });
-
-                // 성공 시 Step 4 자동완성을 위해 데이터 갱신
-                try {
-                    localStorage.setItem('sj_name', name);
-                } catch (e) {
-                    console.warn("Storage warning:", e);
-                }
-                
-                // 모달창 띄우기
-                const modal = document.getElementById('success-modal');
-                modal.classList.add('active');
-                document.body.style.overflow = 'hidden';
-
-            } catch (error) {
-                console.error(error);
-                alert("서버 전송 중 통신 오류가 발생했습니다. 파일 크기나 네트워크 상태를 확인하시고 다시 시도해 주세요.");
-            } finally {
-                // [개선8] 작업 종류 후 버튼 활성화 복구
-                btn.innerHTML = `<i class="fas fa-paper-plane"></i> 서류 업로드 및 NDA 서명 완료 (Proceed to Step 4)`;
-                btn.disabled = false;
-            }
-        }
     </script>
+    <script src="franchise-intake.js?v=2.1.0" onerror="alert('신청 기능을 불러오지 못했습니다. 새로고침해 주세요. Please reload.')"></script>
 </body>
 </html>

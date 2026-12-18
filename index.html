@@ -1246,10 +1246,10 @@
                 <h3>Preliminary Application</h3>
                 <p class="form-subtitle">Take the first step towards owning a Sinjeon franchise.<br>Fill out this quick inquiry to unlock the official application portal.</p>
                 
-                <form id="form-franchise" onsubmit="return handleInquiryEmailJS(event, 'Step 1: Preliminary Application')" novalidate>
+                <form id="form-franchise" onsubmit="event.preventDefault()">
                     <div class="qf-row">
                         <input type="text" id="fran-name" name="from_name" placeholder="Applicant Name (이름)" required autocomplete="name" aria-label="Applicant Name">
-                        <input type="tel" id="fran-phone" name="reply_phone" placeholder="Contact Number (연락처)" required autocomplete="tel" inputmode="tel" pattern="[0-9\-\+\s\(\)]+" aria-label="Contact Number">
+                        <input type="tel" id="fran-phone" name="reply_phone" placeholder="Contact Number (연락처)" required autocomplete="tel" inputmode="tel" aria-label="Contact Number">
                     </div>
                     <div class="qf-row qf-full">
                         <input type="email" id="fran-email" name="reply_email" placeholder="Email Address (이메일)" required autocomplete="email" inputmode="email" aria-label="Email Address">
@@ -1978,7 +1978,7 @@
                 inquiry_type: type
             };
 
-            emailjs.send(serviceID, templateID, params)
+            emailjs.send(serviceID, templateID, params, { publicKey: "DITntTK9NnZLeavvX" })
                 .then(() => {
                     formElement.reset();
                     
@@ -1986,30 +1986,7 @@
                     formCooldown = true;
                     setTimeout(() => { formCooldown = false; }, 60000);
 
-                    if(type === 'Step 1: Preliminary Application') {
-                        showModalMessage('Application Received', `
-                            <div style="text-align:center; padding: 20px 0;">
-                                <div class="success-checkmark"><i class="fas fa-check" aria-hidden="true"></i></div>
-                                <h4 style="margin-top:0; font-size:1.6rem; color:var(--text-dark); font-weight:900;">Step 1 Completed.</h4>
-                                <p style="color:var(--text-gray); font-size:1.05rem; line-height:1.6;">Thank you for your interest in Sinjeon.<br>Your preliminary inquiry has been secured.</p>
-                                <div class="redirect-spinner" role="status" aria-live="polite">
-                                    <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Launching Official Portal...
-                                </div>
-                            </div>
-                        `, true);
-                        
-                        // LocalStorage Save for Step 2
-                        try {
-                            localStorage.setItem('sj_first_name', params.name);
-                            localStorage.setItem('sj_email', params.email);
-                            localStorage.setItem('sj_phone', params.phone);
-                            localStorage.setItem('sj_target_city', params.location);
-                        } catch(e){}
-
-                        setTimeout(() => { window.location.href = 'step2_apply.html'; }, 2500);
-                    } else {
-                        showToast("문의가 성공적으로 접수되었습니다. (Message Sent)", "success");
-                    }
+                    showToast("문의가 성공적으로 접수되었습니다. (Message Sent)", "success");
                 })
                 .catch((error) => {
                     console.error("EmailJS Failure:", error);
@@ -2142,5 +2119,14 @@
             console.log('Instagram Feed Rendered Successfully.');
         }
     </script>
+    <template id="franchise-success"><div style="text-align:center; padding: 20px 0;">
+                                <div class="success-checkmark"><i class="fas fa-check" aria-hidden="true"></i></div>
+                                <h4 style="margin-top:0; font-size:1.6rem; color:var(--text-dark); font-weight:900;">Step 1 Completed.</h4>
+                                <p style="color:var(--text-gray); font-size:1.05rem; line-height:1.6;">Thank you for your interest in Sinjeon.<br>Your preliminary inquiry has been secured.</p>
+                                <div class="redirect-spinner" role="status" aria-live="polite">
+                                    <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Launching Official Portal...
+                                </div>
+                            </div></template>
+    <script src="franchise-intake.js?v=2.1.0" onerror="alert('신청 기능을 불러오지 못했습니다. 새로고침해 주세요. Please reload.')"></script>
 </body>
 </html>

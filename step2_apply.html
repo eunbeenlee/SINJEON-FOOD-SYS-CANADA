@@ -116,6 +116,20 @@
             .sig-grid { grid-template-columns: 1fr; gap: 15px; margin-bottom: 15px;}
             .options-group.row-mode { flex-direction: column; }
         }
+
+        /* Keep the existing form usable on narrow and landscape screens. */
+        .sig-field,.opt-text,.radio-label,.sig-grid > *, .input-wrapper { min-width: 0; }
+        .sig-field input, .sig-field select, .sig-field textarea { min-width: 0; max-width: 100%; }
+        .modal-content { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+        .panel-title,.opt-desc,.opt-title,.upload-title,.btn-primary,.btn-modal-next { overflow-wrap: anywhere; }
+        #file-name-text { word-break: break-word; }
+        .btn-primary:disabled { cursor: not-allowed; }
+        @media(max-width:480px) {
+            .modal-content { padding: 24px 16px; }
+            .panel-header>div:last-child,.upload-zone,.consent-box { min-width: 0; }
+            .radio-label, .consent-box { padding: 14px; }
+            .portal-header .security-badge { flex-shrink: 0; white-space: nowrap; }
+        }
     </style>
 </head>
 <body>
@@ -123,9 +137,9 @@
     <!-- Header (돌아가기 버튼 404 에러 원인 해결: step1_proposal.html 로 복구) -->
     <header class="portal-header">
         <div style="display: flex; align-items: center; gap: 15px;">
-            <a href="step1_proposal.html" class="btn-back"><i class="fas fa-arrow-left"></i> <span>이전으로 (Back)</span></a>
+            <a href="step1_proposal.html" class="btn-back" aria-label="이전으로 / Back"><i class="fas fa-arrow-left"></i> <span>이전으로 (Back)</span></a>
             <div class="logo-group">
-                <img src="sinjeon_logo_canada.png" alt="Sinjeon Logo" onerror="this.src='https://via.placeholder.com/30'">
+                <img src="sinjeon_logo_canada.png" alt="Sinjeon Logo" onerror="this.onerror=null;this.hidden=true">
                 <span>SINJEON CANADA</span>
             </div>
         </div>
@@ -154,7 +168,7 @@
             <span class="en-desc">Your information is fully encrypted and securely sent directly to our Google Drive database for executive review.</span>
         </p>
 
-        <form id="step2-form" onsubmit="return handleOfficialSubmit(event)">
+        <form id="step2-form" onsubmit="event.preventDefault()">
             
             <!-- PANEL 1: Applicant Profile -->
             <div class="panel">
@@ -429,19 +443,6 @@
     </div>
 
     <script>
-        // ★ 통합 백엔드 URL 완벽 적용 
-        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjqosY23kJFdwCAwZA36-zVOt_xL6xw9gfXtNEgyWXTMDcHz9VPm0H07ZR3u8jDhOowg/exec";
-
-        // ================= ★ 오토필(Auto-fill): Step 1 데이터 불러오기 =================
-        document.addEventListener('DOMContentLoaded', () => {
-            if(localStorage.getItem('sj_first_name')) document.getElementById('first_name').value = localStorage.getItem('sj_first_name');
-            if(localStorage.getItem('sj_last_name')) document.getElementById('last_name').value = localStorage.getItem('sj_last_name');
-            if(localStorage.getItem('sj_email')) document.getElementById('email').value = localStorage.getItem('sj_email');
-            if(localStorage.getItem('sj_phone')) document.getElementById('phone').value = localStorage.getItem('sj_phone');
-            if(localStorage.getItem('sj_target_city')) document.getElementById('target_city').value = localStorage.getItem('sj_target_city');
-        });
-
-        // ================= 3중 보안 및 복사 방지 로직 =================
         document.addEventListener('contextmenu', e => { e.preventDefault(); alert("보안 정책상 우클릭이 차단되어 있습니다."); });
         document.addEventListener('selectstart', e => { if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
         document.addEventListener('keydown', function(e) {
@@ -452,96 +453,7 @@
                 if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') e.preventDefault();
             }
         });
-
-        // ================= Google Drive 자동 전송 (404/CORS 튕김 방지 패치 완료) =================
-        async function handleOfficialSubmit(event) {
-            event.preventDefault();
-            
-            const formElement = event.target;
-            const submitButton = document.getElementById('btn-submit');
-            
-            submitButton.disabled = true;
-            submitButton.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i> SECURELY PROCESSING...`;
-
-            // Step 3, 4 연동용 이름 저장 갱신
-            const firstName = document.getElementById('first_name').value.trim();
-            const lastName = document.getElementById('last_name').value.trim();
-            const fullName = firstName + " " + lastName;
-            localStorage.setItem('sj_name', fullName);
-
-            const params = getDetailedParams(formElement, fullName);
-
-            try {
-                // 구글 백엔드로 POST 전송 (mode: 'no-cors' 적용하여 구글 리다이렉트 404 차단)
-                await fetch(GOOGLE_APPS_SCRIPT_URL, {
-                    method: "POST",
-                    mode: "no-cors",
-                    headers: { "Content-Type": "text/plain;charset=utf-8" },
-                    body: JSON.stringify(params)
-                });
-
-                // no-cors 모드에서는 오류를 뱉지 않으므로 전송 완료 시 무조건 모달창 오픈
-                formElement.reset();
-                const modal = document.getElementById('success-modal');
-                modal.classList.add('active');
-                document.body.style.overflow = 'hidden';
-
-            } catch (error) {
-                console.error("서버 오류:", error);
-                alert("네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
-            } finally {
-                submitButton.disabled = false;
-                submitButton.innerHTML = `Submit Official Application (신청서 최종 제출) <i class="fas fa-paper-plane"></i>`;
-            }
-        }
-
-        // 구글 드라이브(TXT)로 넘어갈 데이터 포매팅
-        function getDetailedParams(formElement, fullName) {
-            const address = formElement.querySelector('[name="address"]')?.value || '';
-            const linkedin = formElement.querySelector('[name="linkedin"]')?.value || 'N/A';
-            const storeFormat = formElement.querySelector('[name="store_format"]:checked')?.value || '';
-            const haveLease = formElement.querySelector('[name="have_lease"]:checked')?.value || '';
-            const role = formElement.querySelector('[name="role"]')?.value || '';
-            const currentOcc = formElement.querySelector('[name="current_occupation"]')?.value || '';
-            const legalIssue = formElement.querySelector('[name="legal_issue"]:checked')?.value || 'No';
-            const userMsg = formElement.querySelector('[name="motivation"]')?.value || '';
-            const liquid = formElement.querySelector('[name="liquid_capital"]')?.value || '';
-            const net = formElement.querySelector('[name="net_worth"]')?.value || '';
-            const financing = formElement.querySelector('[name="financing"]:checked')?.value || 'Not specified';
-            const exp = formElement.querySelector('[name="experience"]:checked')?.value || 'Not specified';
-
-            const compiledMessage = `
-[추가 인적 사항 (ADDITIONAL PROFILE)]
-주소: ${address}
-링크드인: ${linkedin}
-현재 직업: ${currentOcc}
-
-[상권 및 매장 계획 (BUSINESS PLAN)]
-희망 매장 형태: ${storeFormat}
-상가 확보 여부: ${haveLease}
-운영 계획: ${role}
-외식업 경험: ${exp}
-
-[자금 조달 계획 (FINANCIALS & LEGAL)]
-가용 현금: ${liquid}
-총 순자산: ${net}
-자금 조달 방식: ${financing}
-법적/파산 이력 유무: ${legalIssue}
-
-[자기소개 및 비전 (EXECUTIVE SUMMARY)]
-${userMsg}
-            `.trim();
-
-            return {
-                action: "STEP2_SUBMIT",
-                timestamp: new Date().toISOString(),
-                name: fullName,
-                phone: formElement.querySelector('[name="phone"]')?.value || '',
-                email: formElement.querySelector('[name="email"]')?.value || '',
-                location: formElement.querySelector('[name="target_city"]')?.value || '',
-                message: compiledMessage
-            };
-        }
     </script>
+    <script src="franchise-intake.js?v=2.1.0" onerror="alert('신청 기능을 불러오지 못했습니다. 새로고침해 주세요. Please reload.')"></script>
 </body>
 </html>

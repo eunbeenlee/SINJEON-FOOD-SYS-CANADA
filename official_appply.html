@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <title>Official Franchise Application | Y2C Holdings Inc.</title>
     
     <link rel="icon" type="image/png" href="sinjeon_logo_canada.png">
@@ -369,27 +369,27 @@
                 <div class="form-grid">
                     <div class="form-group">
                         <label>Liquid Cash Available</label>
-                        <div class="input-icon-wrapper"><span>$</span><input type="number" name="liquid_cash" required></div>
+                        <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="liquid_cash" required></div>
                     </div>
                     <div class="form-group">
                         <label>Real Estate Equity</label>
-                        <div class="input-icon-wrapper"><span>$</span><input type="number" name="real_estate" required></div>
+                        <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="real_estate" required></div>
                     </div>
                     <div class="form-group">
                         <label>Total Assets</label>
-                        <div class="input-icon-wrapper"><span>$</span><input type="number" name="total_assets" required></div>
+                        <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="total_assets" required></div>
                     </div>
                     <div class="form-group">
                         <label>Total Liabilities</label>
-                        <div class="input-icon-wrapper"><span>$</span><input type="number" name="total_liabilities" required></div>
+                        <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="total_liabilities" required></div>
                     </div>
                     <div class="form-group">
                         <label>Calculated Net Worth</label>
-                        <div class="input-icon-wrapper"><span>$</span><input type="number" name="net_worth" required></div>
+                        <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="net_worth" required></div>
                     </div>
                     <div class="form-group">
                         <label>Annual Personal Income</label>
-                        <div class="input-icon-wrapper"><span>$</span><input type="number" name="annual_income" required></div>
+                        <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="annual_income" required></div>
                     </div>
                     
                     <div class="form-group full-width" style="margin-top: 20px;">
@@ -397,19 +397,19 @@
                         <div class="form-grid" style="margin-top: 15px; row-gap: 20px;">
                             <div>
                                 <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" name="source_personal" value="Yes"> Personal Savings</label>
-                                <div class="input-icon-wrapper"><span>$</span><input type="number" name="amt_personal"></div>
+                                <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="amt_personal"></div>
                             </div>
                             <div>
                                 <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" name="source_bank" value="Yes"> Bank Loan</label>
-                                <div class="input-icon-wrapper"><span>$</span><input type="number" name="amt_bank"></div>
+                                <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="amt_bank"></div>
                             </div>
                             <div>
                                 <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" name="source_investor" value="Yes"> Investors / Partners</label>
-                                <div class="input-icon-wrapper"><span>$</span><input type="number" name="amt_investor"></div>
+                                <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="amt_investor"></div>
                             </div>
                             <div>
                                 <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" name="source_other" value="Yes"> Other</label>
-                                <div class="input-icon-wrapper"><span>$</span><input type="number" name="amt_other"></div>
+                                <div class="input-icon-wrapper"><span>$</span><input type="number" step="0.01" name="amt_other"></div>
                             </div>
                         </div>
                     </div>
@@ -572,11 +572,18 @@
             if(!canvas) return;
             const ctx = canvas.getContext('2d');
             let isDrawing = false;
+            canvas.dataset.signed = 'false';
 
             function resizeCanvas() {
                 const ratio = Math.max(window.devicePixelRatio || 1, 1);
+                const old = document.createElement('canvas');
+                if (canvas.dataset.signed==='true') {
+                    old.width=canvas.width; old.height=canvas.height;
+                    old.getContext('2d').drawImage(canvas,0,0);
+                }
                 canvas.width = canvas.offsetWidth * ratio;
                 canvas.height = canvas.offsetHeight * ratio;
+                if (canvas.dataset.signed==='true') ctx.drawImage(old,0,0,canvas.width,canvas.height);
                 ctx.scale(ratio, ratio);
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
@@ -615,6 +622,7 @@
                 const pos = getPosition(e);
                 ctx.lineTo(pos.x, pos.y);
                 ctx.stroke();
+                canvas.dataset.signed='true';
                 ctx.beginPath();
                 ctx.moveTo(pos.x, pos.y);
                 if(e.type.includes('touch')) e.preventDefault(); 
@@ -629,13 +637,15 @@
             canvas.addEventListener('touchend', endPosition);
             canvas.addEventListener('touchmove', draw, {passive: false});
             
-            canvas.setAttribute('data-empty', canvas.toDataURL());
+            canvas.addEventListener('touchcancel',endPosition);
         }
 
         window.clearSignature = function(canvasId) {
             const canvas = document.getElementById(canvasId);
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+            canvas.dataset.signed='false';
+            document.getElementById(canvasId==='canvas-primary'?'sig_primary_data':'sig_co_data').value='';
         };
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -649,10 +659,24 @@
         function handleOfficialSubmit(event) {
             event.preventDefault();
 
+            if (document.getElementById('final-submit-btn').disabled) return false;
+            const form=event.target;
+            for (const el of form.querySelectorAll('input[type=text],textarea,input[type=email],input[type=tel]')) {
+                el.value=el.value.trim();
+                if (!el.reportValidity())return false;
+            }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.elements.email.value) ||
+                !/^[+()\d .-]+$/.test(form.elements.phone.value) ||
+                !/^\d{7,15}$/.test(form.elements.phone.value.replace(/\D/g,''))) {
+                alert('Please check your email and phone number.');return false;
+            }
+            if(!navigator.onLine || !window.emailjs?.sendForm) {
+                alert('Cannot connect. Your entries have been kept. Check your connection before retrying.');return false;
+            }
             const canvasPrimary = document.getElementById('canvas-primary');
             const dataPrimaryInput = document.getElementById('sig_primary_data');
             
-            if (canvasPrimary.toDataURL() === canvasPrimary.getAttribute('data-empty')) {
+            if (canvasPrimary.dataset.signed!=='true') {
                 alert("Please draw your signature in the designated box before submitting.");
                 canvasPrimary.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return false;
@@ -661,7 +685,7 @@
             }
 
             const canvasCo = document.getElementById('canvas-co');
-            if (canvasCo.toDataURL() !== canvasCo.getAttribute('data-empty')) {
+            if (canvasCo.dataset.signed==='true') {
                 document.getElementById('sig_co_data').value = canvasCo.toDataURL();
             }
 
@@ -675,7 +699,7 @@
             let serviceID = "service_zyn89ll"; 
             let templateID = "template_kd0px6s"; 
 
-            emailjs.sendForm(serviceID, templateID, formElement)
+            Promise.resolve().then(()=>emailjs.sendForm(serviceID, templateID, formElement,{publicKey:"DITntTK9NnZLeavvX"}))
                 .then(() => {
                     alert("Thank you! Your official franchise application has been securely submitted. Our franchise development team will contact you shortly.");
                     formElement.reset();
@@ -684,7 +708,7 @@
                     window.location.href = "index.html"; 
                 })
                 .catch((error) => {
-                    console.error("EmailJS Failure:", error);
+
                     alert("Submission failed. Please check your network connection and try again.");
                 })
                 .finally(() => {

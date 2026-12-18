@@ -139,6 +139,20 @@
             .document-paper { padding: 25px 20px; }
             .sig-grid { grid-template-columns: 1fr; gap: 15px; margin-top: 10px;}
         }
+
+        /* Keep the existing form usable on narrow and landscape screens. */
+        .sig-field,.opt-text,.radio-label,.sig-grid > *, .input-wrapper { min-width: 0; }
+        .sig-field input, .sig-field select, .sig-field textarea { min-width: 0; max-width: 100%; }
+        .modal-content { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+        .panel-title,.opt-desc,.opt-title,.upload-title,.btn-primary,.btn-modal-next { overflow-wrap: anywhere; }
+        #file-name-text { word-break: break-word; }
+        .btn-primary:disabled { cursor: not-allowed; }
+        @media(max-width:480px) {
+            .modal-content { padding: 24px 16px; }
+            .panel-header>div:last-child,.upload-zone,.consent-box { min-width: 0; }
+            .radio-label, .consent-box { padding: 14px; }
+            .portal-header .security-badge { flex-shrink: 0; white-space: nowrap; }
+        }
     </style>
 </head>
 <body>
@@ -146,9 +160,9 @@
     <!-- Header -->
     <header class="portal-header">
         <div style="display: flex; align-items: center; gap: 15px;">
-            <a href="index.html" class="btn-back"><i class="fas fa-arrow-left"></i> <span>돌아가기 (Home)</span></a>
+            <a href="index.html" class="btn-back" aria-label="이전으로 / Back"><i class="fas fa-arrow-left"></i> <span>돌아가기 (Home)</span></a>
             <div class="logo-group">
-                <img src="sinjeon_logo_canada.png" alt="Sinjeon Logo" onerror="this.src='https://via.placeholder.com/30'">
+                <img src="sinjeon_logo_canada.png" alt="Sinjeon Logo" onerror="this.onerror=null;this.hidden=true">
                 <span>SINJEON CANADA</span>
             </div>
         </div>
@@ -269,7 +283,7 @@
         </div>
 
         <!-- PANEL 2: Quick Inquiry (간편 폼 - 규격 일원화 완료) -->
-        <form id="step1-form" onsubmit="return handleInquirySubmit(event)">
+        <form id="step1-form" onsubmit="event.preventDefault()">
             <div class="panel">
                 <div class="panel-header" style="border-bottom: none; margin-bottom: 10px; padding-bottom: 0;">
                     <div class="panel-icon" style="background: #e0f2fe; color: #3b82f6;"><i class="fas fa-envelope-open-text"></i></div>
@@ -330,15 +344,11 @@
             <div class="success-icon"><i class="fas fa-check" aria-hidden="true"></i></div>
             <h3>Inquiry Received!</h3>
             <p>가맹 문의가 성공적으로 구글 서버에 접수되었습니다.<br>얼리버드 혜택 선점을 위해 공식 지원서(Step 2) 제출을 이어서 완료해 주시기 바랍니다.<br><span class="en-desc" style="display:block; margin-top:10px;">Please proceed to Step 2 to complete your Official Application.</span></p>
-            <a href="step2_official_app.html" class="btn-modal-next">Proceed to Step 2 (공식 지원서 작성) <i class="fas fa-arrow-right"></i></a>
+            <a href="step2_apply.html" class="btn-modal-next">Proceed to Step 2 (공식 지원서 작성) <i class="fas fa-arrow-right"></i></a>
         </div>
     </div>
 
     <script>
-        // ★ 통합 백엔드 URL 완벽 적용 
-        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjqosY23kJFdwCAwZA36-zVOt_xL6xw9gfXtNEgyWXTMDcHz9VPm0H07ZR3u8jDhOowg/exec";
-
-        // ================= 3중 보안 및 복사 방지 로직 =================
         document.addEventListener('contextmenu', e => { e.preventDefault(); alert("보안 정책상 우클릭이 차단되어 있습니다."); });
         document.addEventListener('selectstart', e => { if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
         document.addEventListener('keydown', function(e) {
@@ -349,64 +359,7 @@
                 if(e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') e.preventDefault();
             }
         });
-
-        // ================= Google Drive 전송 및 오토필(Auto-fill) 로직 =================
-        async function handleInquirySubmit(event) {
-            event.preventDefault();
-            
-            const formElement = event.target;
-            const submitButton = document.getElementById('btn-submit');
-            
-            submitButton.disabled = true;
-            submitButton.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i> SECURELY PROCESSING...`;
-
-            // Step 2, 3, 4 폼 연동을 위한 데이터 로컬 브라우저 저장
-            const firstName = document.getElementById('first_name').value.trim();
-            const lastName = document.getElementById('last_name').value.trim();
-            const email = document.getElementById('email').value.trim();
-            const phone = document.getElementById('phone').value.trim();
-            const fullName = firstName + " " + lastName;
-            const targetCity = document.getElementById('target_city').value.trim();
-            
-            localStorage.setItem('sj_name', fullName);
-            localStorage.setItem('sj_first_name', firstName);
-            localStorage.setItem('sj_last_name', lastName);
-            localStorage.setItem('sj_email', email);
-            localStorage.setItem('sj_phone', phone);
-            localStorage.setItem('sj_target_city', targetCity); 
-
-            const payload = {
-                action: "STEP1_SUBMIT",
-                timestamp: new Date().toISOString(),
-                name: fullName,
-                phone: phone,
-                email: email,
-                location: targetCity,
-                source: document.getElementById('source').value,
-                message: document.getElementById('message').value.trim() || '내용 없음'
-            };
-
-            try {
-                await fetch(GOOGLE_APPS_SCRIPT_URL, {
-                    method: "POST",
-                    headers: { "Content-Type": "text/plain;charset=utf-8" },
-                    body: JSON.stringify(payload),
-                    redirect: "follow"
-                });
-
-                formElement.reset();
-                const modal = document.getElementById('success-modal');
-                modal.classList.add('active');
-                document.body.style.overflow = 'hidden';
-
-            } catch (error) {
-                console.error("서버 오류:", error);
-                alert("네트워크 오류가 발생했습니다. 구글 서버 연결 상태를 확인 후 다시 시도해 주세요.");
-            } finally {
-                submitButton.disabled = false;
-                submitButton.innerHTML = `Proceed to Official Application (문의 접수 및 지원서 작성) <i class="fas fa-arrow-right"></i>`;
-            }
-        }
     </script>
+    <script src="franchise-intake.js?v=2.1.0" onerror="alert('신청 기능을 불러오지 못했습니다. 새로고침해 주세요. Please reload.')"></script>
 </body>
 </html>

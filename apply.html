@@ -14,21 +14,6 @@
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
-    <!-- EmailJS SDK 비동기 로딩 -->
-    <script defer type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-    <script type="text/javascript">
-        document.addEventListener('DOMContentLoaded', function() {
-            if (typeof emailjs !== 'undefined') {
-                emailjs.init({ publicKey: "DITntTK9NnZLeavvX" });
-            }
-        });
-    </script>
-    
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-
     <style>
         /* =========================================
            1. 보안 및 기본 설정 (Anti-Theft)
@@ -154,6 +139,20 @@
             .input-row { grid-template-columns: 1fr; gap: 15px; margin-bottom: 15px;}
             .form-section-title { font-size: 1.2rem; margin: 30px 0 20px; }
         }
+
+        /* Keep the existing form usable on narrow and landscape screens. */
+        .sig-field,.opt-text,.radio-label,.sig-grid > *, .input-wrapper { min-width: 0; }
+        .sig-field input, .sig-field select, .sig-field textarea { min-width: 0; max-width: 100%; }
+        .modal-content { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+        .panel-title,.opt-desc,.opt-title,.upload-title,.btn-primary,.btn-modal-next { overflow-wrap: anywhere; }
+        #file-name-text { word-break: break-word; }
+        .btn-primary:disabled { cursor: not-allowed; }
+        @media(max-width:480px) {
+            .modal-content { padding: 24px 16px; }
+            .panel-header>div:last-child,.upload-zone,.consent-box { min-width: 0; }
+            .radio-label, .consent-box { padding: 14px; }
+            .portal-header .security-badge { flex-shrink: 0; white-space: nowrap; }
+        }
     </style>
 </head>
 <body>
@@ -200,7 +199,7 @@
 
     <section class="form-container">
         <div class="form-card">
-            <form id="official-franchise-form" onsubmit="return handleOfficialSubmit(event)">
+            <form id="official-franchise-form" onsubmit="event.preventDefault()">
                 
                 <!-- Section 1: Applicant Profile -->
                 <div class="form-section-title"><i class="fas fa-user-circle"></i> 1. Applicant Profile</div>
@@ -375,75 +374,7 @@
             }
         });
 
-        // ★ [핵심] EmailJS 디테일 폼 전송 로직
-        function handleOfficialSubmit(event) {
-            event.preventDefault();
-            
-            const formElement = event.target;
-            const submitButton = document.getElementById('btn-submit');
-            const originalButtonText = submitButton.innerHTML;
-            
-            submitButton.disabled = true;
-            submitButton.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> PROCESSING SECURELY...`;
-
-            if (typeof emailjs === 'undefined') {
-                alert("Network error. Switching to default email client.");
-                setTimeout(() => {
-                    fallbackMailto(getDetailedParams(formElement));
-                    submitButton.disabled = false;
-                    submitButton.innerHTML = originalButtonText;
-                }, 2000);
-                return false;
-            }
-
-            let serviceID = "service_zyn89ll"; 
-            let templateID = "template_r8gce22"; 
-            
-            const params = getDetailedParams(formElement);
-            params.target_email = "eunbeen.lee@y2choldings.co.kr"; // 대표님 수신
-
-            emailjs.send(serviceID, templateID, params)
-                .then(() => {
-                    formElement.reset();
-                    // 전송 성공 시 커스텀 모달 띄우기
-                    const modal = document.getElementById('success-modal');
-                    modal.classList.add('active');
-                    document.body.style.overflow = 'hidden';
-                })
-                .catch((error) => {
-                    console.error("EmailJS Failure:", error);
-                    alert("Submission failed due to a server error. Please use your email client to contact us.");
-                    fallbackMailto(params);
-                })
-                .finally(() => {
-                    submitButton.disabled = false;
-                    submitButton.innerHTML = originalButtonText;
-                });
-                
-            return false;
-        }
-
-        // 세분화된 데이터 수집
-        function getDetailedParams(formElement) {
-            return {
-                name: (formElement.querySelector('[name="first_name"]')?.value || '') + " " + (formElement.querySelector('[name="last_name"]')?.value || ''),
-                phone: formElement.querySelector('[name="phone"]')?.value || '',
-                email: formElement.querySelector('[name="email"]')?.value || '',
-                location: formElement.querySelector('[name="target_city"]')?.value || '',
-                budget: `Liquid: ${formElement.querySelector('[name="liquid_capital"]')?.value || ''} / Net Worth: ${formElement.querySelector('[name="net_worth"]')?.value || ''}`,
-                timeframe: formElement.querySelector('[name="timeline"]')?.value || '',
-                experience: formElement.querySelector('[name="experience"]:checked')?.value || 'Not specified',
-                financing: formElement.querySelector('[name="financing"]:checked')?.value || 'Not specified',
-                message: `[Address: ${formElement.querySelector('[name="address"]')?.value || ''}]\n\nMotivation: ${formElement.querySelector('[name="motivation"]')?.value || ''}`,
-                inquiry_type: "Step 2: Official Franchise Application"
-            };
-        }
-
-        function fallbackMailto(params) {
-            const subject = `[Official Application] from ${params.name}`;
-            const body = `Name: ${params.name}%0D%0APhone: ${params.phone}%0D%0AEmail: ${params.email}%0D%0ALocation: ${params.location}%0D%0A%0D%0ACapital: ${params.budget}%0D%0AFinancing: ${params.financing}%0D%0AExperience: ${params.experience}%0D%0ATimeline: ${params.timeframe}%0D%0A%0D%0ADetails:%0D%0A${params.message}`;
-            window.location.href = `mailto:eunbeen.lee@y2choldings.co.kr?subject=${encodeURIComponent(subject)}&body=${body}`;
-        }
     </script>
+    <script src="franchise-intake.js?v=2.1.0" onerror="alert('신청 기능을 불러오지 못했습니다. 새로고침해 주세요. Please reload.')"></script>
 </body>
 </html>
